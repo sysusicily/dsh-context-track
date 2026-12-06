@@ -119,6 +119,14 @@ data/plugins/sysusicily__dsh-context-track.yml
 
 **评审看的是 GitHub 上的 `main`。** 先在本地 `pnpm run build`，把改动（尤其 `lib/`）提交并推送，再提收录 PR；脚本会因为工作区脏或有未推送提交给出提醒。
 
+**仓库换了 owner（迁移、改名）**：条目文件名是按地址生成的，直接新增会在市场里留一条指向旧地址的死链。脚本会去上游按仓库名找旧 owner 名下的那条，提交时把旧条目一起改名，PR 说明里也写成「改名」而不是「新增」。自动判断不准（同名仓库有多条）时会要求指定：
+
+```bash
+PREV_OWNER=soso-deepseek-harness-plugins ./scripts/submit-market.sh
+```
+
+迁移后新仓库在市场里还没被收录，所以「创建满 1 天」照旧生效：刚搬完就提，CI 会先判红，`regate` 每 6 小时重跑，到点自己转绿，不用重推。
+
 可选：
 
 - 图标只收 GitHub 托管的位图，SVG 会被拒。`rsvg-convert -w 180 -h 180 icon.svg -o assets/icon-180.png`，提交后 `ICON=https://raw.githubusercontent.com/sysusicily/dsh-context-track/main/assets/icon-180.png ./scripts/submit-market.sh`。

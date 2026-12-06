@@ -14,7 +14,7 @@
 #   ./scripts/submit-market.sh --category usage --icon https://raw.githubusercontent.com/...
 #
 # 可覆盖的环境变量：PLUGIN_OWNER / PLUGIN_REPO / CATEGORY / ICON / EN_DESC / ZH_DESC / BRANCH / WORKDIR
-#                      UPSTREAM
+#                      UPSTREAM / PREV_OWNER（仓库迁出前的 owner，用于改写旧条目）
 # ---------------------------------------------------------------------------
 
 set -euo pipefail
@@ -22,6 +22,8 @@ set -euo pipefail
 # --- 默认值（改这里，或用环境变量 / 命令行参数覆盖） -----------------------
 OWNER="${PLUGIN_OWNER:-sysusicily}"
 REPO="${PLUGIN_REPO:-dsh-context-track}"
+# 仓库改过 owner（迁移 / 改名）时填旧 owner：上游还挂着的旧条目会随之改名，不留死链。
+PREV_OWNER="${PREV_OWNER:-}"
 UPSTREAM="${UPSTREAM:-awesome-dsh-plugin/awesome-dsh-plugin}"
 CATEGORY="${CATEGORY:-session}"
 ICON="${ICON:-}"
@@ -51,6 +53,7 @@ while [ $# -gt 0 ]; do
     -y|--yes)   ASSUME_YES=1 ;;
     --category) shift; CATEGORY="${1:-}" ;;
     --icon)     shift; ICON="${1:-}" ;;
+    --prev-owner) shift; PREV_OWNER="${1:-}" ;;
     -h|--help)  usage; exit 0 ;;
     *) die "未知参数：${1}（--help 看用法）" ;;
   esac
@@ -76,6 +79,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PKG="$ROOT/package.json"
 ENTRY_NAME="${OWNER}__${REPO}.yml"
 ENTRY_PATH="data/plugins/${ENTRY_NAME}"
+# 仓库迁过 owner 时，上游还有一条旧条目，收尾时要一起改名（见 detect_old_entry）
+OLD_ENTRY_NAME=""
+OLD_ENTRY_PATH=""
 TMP_ENTRY="$(mktemp "${TMPDIR:-/tmp}/dsh-entry.XXXXXX")"
 trap 'rm -f "$TMP_ENTRY"' EXIT
 
@@ -110,6 +116,7 @@ fi
 REMOTE_HAS_LIB=0
 REMOTE_HAS_PREPARE=0
 PROBLEMS=0
+AGE_NOTE=""
 
 preflight_remote() {
   step "检查 GitHub 上的插件仓库"
@@ -127,7 +134,9 @@ preflight_remote() {
 
   age="$(node -e 'console.log(Math.floor((Date.now()-Date.parse(process.argv[1]))/86400000))' "$created")"
   if [ "$age" -lt 1 ]; then
-    warn "仓库创建于 ${created}，还不满 1 天；CI 会拦，过几小时再跑"
+    hours="$(node -e 'const d=(Date.now()-Date.parse(process.argv[1]))/86400000;console.log(Math.max(1,Math.ceil((1-d)*24)))' "$created")"
+    AGE_NOTE="The repository was created ${created}, so the 1-day age check stays red for about ${hours}h; it re-runs by itself and clears without a push."
+    warn "仓库创建于 ${created}，还不满 1 天：CI 会先判红，regate 每 6 小时重跑，约 ${hours} 小时后自动转绿（不用重推）"
     PROBLEMS=$((PROBLEMS+1))
   else
     echo "✓ 仓库已存在 ${age} 天（要求 ≥ 1 天）"
@@ -242,6 +251,59 @@ if [ "$GH_OK" -eq 1 ]; then
   esac
 fi
 
+# --- 4b. 仓库迁过 owner？把上游的旧条目一起改名 ----------------------------
+# 仓库换成另一个 owner 后，旧条目还挂着已经 404 的地址；只新增新条目会留下一条
+# 死链。这里找出上游「同一个 repo、别的 owner」的条目，提交时删掉并换成新名字。
+# 文件名推不出旧 owner 时，用 PREV_OWNER（或 --prev-owner）指定。
+detect_old_entry() {
+  if [ -n "$PREV_OWNER" ]; then
+    OLD_ENTRY_NAME="${PREV_OWNER}__${REPO}.yml"
+    OLD_ENTRY_PATH="data/plugins/${OLD_ENTRY_NAME}"
+    return 0
+  fi
+  [ "$GH_OK" -eq 1 ] || return 0
+
+  local raw cand found
+  # 目录内容一次只返回 1000 条（上游条目更多），所以用代码搜索按仓库名定位。
+  raw="$(gh api "search/code?q=repo:${UPSTREAM}+${REPO}" -q '.items[].path' 2>/dev/null || true)"
+  found=""
+  while IFS= read -r cand; do
+    case "$cand" in
+      "data/plugins/"*"__${REPO}.yml") ;;
+      *) continue ;;
+    esac
+    cand="${cand#data/plugins/}"
+    [ "$cand" = "$ENTRY_NAME" ] && continue
+    found="${found}${cand}"$'\n'
+  done <<< "$raw"
+
+  case "$(printf '%s' "$found" | grep -c . || true)" in
+    0) ;;
+    1)
+      OLD_ENTRY_NAME="$(printf '%s' "$found" | grep .)"
+      OLD_ENTRY_PATH="data/plugins/${OLD_ENTRY_NAME}"
+      ;;
+    *)
+      warn "上游有多个同名仓库的条目，无法自动判断哪条是旧地址："
+      printf '%s' "$found" | sed 's/^/    /' >&2
+      warn "用 PREV_OWNER=<旧 owner> ./scripts/submit-market.sh 指定"
+      ;;
+  esac
+}
+
+detect_old_entry
+
+if [ -n "$OLD_ENTRY_PATH" ] && [ "$GH_OK" -eq 1 ]; then
+  if gh api "repos/${UPSTREAM}/contents/${OLD_ENTRY_PATH}" >/dev/null 2>&1; then
+    echo
+    echo "仓库换过 owner：上游的 ${OLD_ENTRY_NAME} 会一并改名为 ${ENTRY_NAME}。"
+  else
+    warn "没在上游找到 ${OLD_ENTRY_PATH}，按新增处理"
+    OLD_ENTRY_NAME=""
+    OLD_ENTRY_PATH=""
+  fi
+fi
+
 if [ "$DRY_RUN" -eq 1 ]; then
   printf '\n--dry-run：没有改动任何远端。去掉 --dry-run 就会 fork、推分支、开 PR。\n'
   if [ "$PROBLEMS" -gt 0 ]; then
@@ -302,26 +364,43 @@ git -C "$WORKDIR" checkout --quiet -B "$BRANCH" FETCH_HEAD
 git -C "$WORKDIR" reset --quiet --hard FETCH_HEAD
 git -C "$WORKDIR" clean --quiet -fd
 
-# --- 7. 写条目并只提交这一个文件 ------------------------------------------
+# --- 7. 写条目，只提交这一个（换过 owner 时连旧条目一起改名）---------------
 EXISTED=0
-[ -f "$WORKDIR/$ENTRY_PATH" ] && EXISTED=1
+if [ -f "$WORKDIR/$ENTRY_PATH" ]; then EXISTED=1; fi
+MOVE=0
+if [ -n "$OLD_ENTRY_PATH" ] && [ -f "$WORKDIR/$OLD_ENTRY_PATH" ]; then MOVE=1; fi
+
 if [ "$UPSTREAM_ENTRY_STATE" = "different" ] && [ "$EXISTED" -eq 0 ]; then
   die "上游已有这个条目，但 fork 的 main 没跟上（merge-upstream 失败）。先手动同步 fork，再重跑"
 fi
+if [ -n "$OLD_ENTRY_PATH" ] && [ "$MOVE" -eq 0 ]; then
+  die "上游有旧条目 ${OLD_ENTRY_NAME}，但 fork 的 main 里没有（merge-upstream 失败）。先手动同步 fork，再重跑"
+fi
+
 mkdir -p "$WORKDIR/data/plugins"
+if [ "$MOVE" -eq 1 ]; then rm -f "$WORKDIR/$OLD_ENTRY_PATH"; fi
 cp "$TMP_ENTRY" "$WORKDIR/$ENTRY_PATH"
 
-CHANGED="$(git -C "$WORKDIR" status --porcelain | wc -l | tr -d ' ')"
-if [ "$CHANGED" = "0" ]; then
+# 先暂存再数：删旧加新这样才会被 git 认成一次改名，而不是「改了两个文件」。
+git -C "$WORKDIR" add -A -- data/plugins
+ALL_CHANGED="$(git -C "$WORKDIR" status --porcelain | awk '{print $NF}')"
+if [ -z "$ALL_CHANGED" ]; then
   printf '\n没有可提交的改动：上游或分支里已经是这个内容。\n'
   exit 0
 fi
-[ "$CHANGED" = "1" ] || die "工作区应只改 1 个文件，实际 $CHANGED 个——先看看 $WORKDIR"
 
-if [ "$EXISTED" -eq 1 ]; then VERB="Update"; else VERB="Add"; fi
+UNEXPECTED=""
+while IFS= read -r p; do
+  [ -n "$p" ] || continue
+  [ "$p" = "$ENTRY_PATH" ] && continue
+  if [ "$MOVE" -eq 1 ] && [ "$p" = "$OLD_ENTRY_PATH" ]; then continue; fi
+  UNEXPECTED="${UNEXPECTED} ${p}"
+done <<< "$ALL_CHANGED"
+[ -z "$UNEXPECTED" ] || die "工作区只该动 ${ENTRY_NAME}，实际还改了：${UNEXPECTED}——先看看 $WORKDIR"
+
+if [ "$MOVE" -eq 1 ] || [ "$EXISTED" -eq 1 ]; then VERB="Update"; else VERB="Add"; fi
 
 step "待提交的 diff"
-git -C "$WORKDIR" add "$ENTRY_PATH"
 git -C "$WORKDIR" --no-pager diff --cached -- "$ENTRY_PATH"
 
 # --- 8. 提交、推送、开 PR --------------------------------------------------
@@ -337,16 +416,25 @@ else
 fi
 
 step "开 PR"
-PR_URL="$(gh pr list --repo "$UPSTREAM" --head "$ME:$BRANCH" --state open --json url -q '.[0].url // ""' 2>/dev/null || true)"
-if [ -n "$PR_URL" ]; then
-  echo "已有打开的 PR，已把新提交推上去：$PR_URL"
+# 换过 owner 时 PR 说明要讲清「改名」而不是「新增」，并且别声称仓库满 1 天。
+if [ "$MOVE" -eq 1 ]; then
+  PR_BODY="$(cat <<EOF
+The repository moved from \`${OLD_ENTRY_NAME%%__*}/$REPO\` to \`$OWNER/$REPO\`, and the old address no longer resolves. This PR renames the entry and points it at the new location.
+
+- \`$OLD_ENTRY_PATH\` → \`$ENTRY_PATH\`
+- \`url\` / \`name\`: \`${OLD_ENTRY_NAME%%__*}/$REPO\` → \`$OWNER/$REPO\`
+
+Category and description are unchanged. The generated READMEs are left untouched and regenerate on \`main\` after merge.
+
+Install: \`dsh plugin --profile web add github:$OWNER/$REPO\`
+
+- [x] one entry file renamed, no other entries touched
+- [x] \`package.json\` declares \`dsh.bundle\`
+- [x] repo has the \`dsh-plugin\` topic
+EOF
+)"
 else
-  PR_URL="$(gh pr create \
-    --repo "$UPSTREAM" \
-    --base main \
-    --head "$ME:$BRANCH" \
-    --title "$VERB $OWNER/$REPO" \
-    --body "$(cat <<EOF
+  PR_BODY="$(cat <<EOF
 Adds \`$ENTRY_PATH\` for https://github.com/$OWNER/$REPO.
 
 Install: \`dsh plugin --profile web add github:$OWNER/$REPO\`
@@ -356,7 +444,23 @@ Install: \`dsh plugin --profile web add github:$OWNER/$REPO\`
 - [x] repo has the \`dsh-plugin\` topic
 - [x] repo is older than 1 day
 EOF
-)")"
+)"
+fi
+if [ -n "$AGE_NOTE" ]; then
+  PR_BODY="${PR_BODY}
+${AGE_NOTE}"
+fi
+
+PR_URL="$(gh pr list --repo "$UPSTREAM" --head "$ME:$BRANCH" --state open --json url -q '.[0].url // ""' 2>/dev/null || true)"
+if [ -n "$PR_URL" ]; then
+  echo "已有打开的 PR，已把新提交推上去：$PR_URL"
+else
+  PR_URL="$(gh pr create \
+    --repo "$UPSTREAM" \
+    --base main \
+    --head "$ME:$BRANCH" \
+    --title "$VERB $OWNER/$REPO" \
+    --body "$PR_BODY")"
 fi
 
 cat <<EOF
