@@ -5,11 +5,11 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/soso-deepseek-harness-plugins/dsh-context-track.git"
+    "url": "git+https://github.com/sysusicily/dsh-context-track.git"
   },
-  "homepage": "https://github.com/soso-deepseek-harness-plugins/dsh-context-track",
+  "homepage": "https://github.com/sysusicily/dsh-context-track",
   "bugs": {
-    "url": "https://github.com/soso-deepseek-harness-plugins/dsh-context-track/issues"
+    "url": "https://github.com/sysusicily/dsh-context-track/issues"
   },
   "type": "module",
   "icon": "./icon.svg",

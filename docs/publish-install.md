@@ -95,7 +95,7 @@ pnpm publish --access public --no-git-checks
 投稿只有一件事——往上面那个仓库提一个 PR，新增：
 
 ```text
-data/plugins/soso-deepseek-harness-plugins__dsh-context-track.yml
+data/plugins/sysusicily__dsh-context-track.yml
 ```
 
 本仓库的 `scripts/submit-market.sh` 把整条流程串起来：清单检查 → fork → 同步上游 → 写条目 → 推送 → 开 PR。
@@ -121,7 +121,7 @@ data/plugins/soso-deepseek-harness-plugins__dsh-context-track.yml
 
 可选：
 
-- 图标只收 GitHub 托管的位图，SVG 会被拒。`rsvg-convert -w 180 -h 180 icon.svg -o assets/icon-180.png`，提交后 `ICON=https://raw.githubusercontent.com/soso-deepseek-harness-plugins/dsh-context-track/main/assets/icon-180.png ./scripts/submit-market.sh`。
+- 图标只收 GitHub 托管的位图，SVG 会被拒。`rsvg-convert -w 180 -h 180 icon.svg -o assets/icon-180.png`，提交后 `ICON=https://raw.githubusercontent.com/sysusicily/dsh-context-track/main/assets/icon-180.png ./scripts/submit-market.sh`。
 - 截图放在本仓库的 `screenshots.json`（`package.json` 旁边），列 1–8 个相对路径；市场会自动读，不用改收录条目。
 - 发 npm 只影响市场里是否显示下载量，不影响收录。
 

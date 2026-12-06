@@ -20,7 +20,7 @@
 set -euo pipefail
 
 # --- 默认值（改这里，或用环境变量 / 命令行参数覆盖） -----------------------
-OWNER="${PLUGIN_OWNER:-soso-deepseek-harness-plugins}"
+OWNER="${PLUGIN_OWNER:-sysusicily}"
 REPO="${PLUGIN_REPO:-dsh-context-track}"
 UPSTREAM="${UPSTREAM:-awesome-dsh-plugin/awesome-dsh-plugin}"
 CATEGORY="${CATEGORY:-session}"
