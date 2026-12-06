@@ -401,7 +401,9 @@ done <<< "$ALL_CHANGED"
 if [ "$MOVE" -eq 1 ] || [ "$EXISTED" -eq 1 ]; then VERB="Update"; else VERB="Add"; fi
 
 step "待提交的 diff"
-git -C "$WORKDIR" --no-pager diff --cached -- "$ENTRY_PATH"
+# 走 data/plugins 整目录：换过 owner 时这里会显示成一次改名（旧路径 → 新路径），
+# 只按新路径过滤会看不见被删掉的那条旧条目。
+git -C "$WORKDIR" --no-pager diff --cached -- data/plugins
 
 # --- 8. 提交、推送、开 PR --------------------------------------------------
 step "提交并推送"
@@ -448,6 +450,7 @@ EOF
 fi
 if [ -n "$AGE_NOTE" ]; then
   PR_BODY="${PR_BODY}
+
 ${AGE_NOTE}"
 fi
 
