@@ -4,8 +4,9 @@
  */
 import type { AssistantStreamRecord } from '@deepseek-ai/dsh-llm'
 import { assistantStreamFirstTokenTime } from '@deepseek-ai/dsh-llm'
-import type { SessionEvent, SessionMessageProjection } from '@deepseek-ai/dsh-session'
-import { deriveEventMessage, foldRequestHeader, foldSurface } from '@deepseek-ai/dsh-session'
+import type { EpochHeader, SessionEvent, SessionMessageProjection } from '@deepseek-ai/dsh-session'
+import { deriveEventMessage } from '@deepseek-ai/dsh-session'
+import { canonicalHeader, foldSurface } from '@deepseek-ai/dsh-session-store'
 import { ToolHistoryProjection } from './tool-history.js'
 import type { AttemptDetail, StepRunningDetail } from '../shared/detail.js'
 import type { AttemptRef } from '../shared/model.js'
@@ -30,6 +31,15 @@ export function inputFields(prefix: MaterializeResult): MaterializedInput {
   return rest
 }
 
+/** Latest canonical `request/header` in the prefix, or undefined before the first one. */
+function foldHeader(events: readonly SessionEvent[]): EpochHeader | undefined {
+  let header: EpochHeader | undefined
+  for (const event of events) {
+    if (event.type === 'request/header') header = canonicalHeader(event.data.header)
+  }
+  return header
+}
+
 /** Fold `seq < inputSeq` into the messages, tools, and header that call saw. */
 export function materializePrefix(
   events: readonly SessionEvent[],
@@ -47,7 +57,7 @@ export function materializePrefix(
     messageSeqs.push(seq)
     return [message]
   })
-  const header = foldRequestHeader(prefix)
+  const header = foldHeader(prefix)
   const history = new ToolHistoryProjection()
   for (const event of prefix) history.apply(event)
   let context: unknown

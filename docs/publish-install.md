@@ -347,7 +347,7 @@ pnpm dsh web --patch /path/to/dsh-context-track/dev.patch.yml
 | `remove` 后仍有「上下文链路追踪」 | 确认卸的是同一 `DSH_HOME` / profile；Web 重启或刷新，Desktop 重开 |
 | `plugin remove` 失败 | 应用须已退出；Desktop 与装插件时用同一 `DSH_HOME` |
 | link 后改代码没变化 | 插件侧重新 `build`；Web 刷新或重启；Desktop 退出后重开 |
-| 安装被 `engines.dsh` 拒绝 | 宿主需在 `>=0.2.0-0 <0.3.0` |
+| 安装被 `engines.dsh` 拒绝 | 宿主需在 `>=0.3.0-0 <0.4.0` |
 
 ---
 

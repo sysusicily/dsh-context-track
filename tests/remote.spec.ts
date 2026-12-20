@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
-import SessionStore, { Session, SessionId, type SessionEvent } from '@deepseek-ai/dsh-session'
+import { Session } from '@deepseek-ai/dsh-session-store'
+import { type SessionEvent } from '@deepseek-ai/dsh-session'
 import { createMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
-import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import { remoteMethods } from '@deepseek-ai/dsh-typert-protocol'
 import { apply } from '../src/host/index.ts'
 import { isMissing } from '../src/shared/detail.ts'
+import { liveData, mountSessionStack, type MemorySessionData } from './memory-session-data.ts'
+
+/** Empty detached Session over writable array data. */
+function newSession(data: MemorySessionData, id: string): Session {
+  return Session.fromData(liveData(data, id), { mode: 'create' })
+}
 
 class EndedLogs extends Service {
   constructor(ctx: Context, private readonly logs: ReadonlyMap<string, readonly SessionEvent[]>) {
@@ -26,16 +32,15 @@ class EndedLogs extends Service {
 
 describe('getNode', () => {
   it('returns a missing detail without throwing, and reloads an ended session', async () => {
-    const ended = Session.create(SessionId('ended'))
+    const ctx = new Context()
+    const data = await mountSessionStack(ctx)
+    const ended = newSession(data, 'ended')
     ended.append('turn/start', { turn: 1 })
     ended.append('user/message', createUserMessage({
       content: [{ type: 'text', text: 'from-disk' }],
       source: { kind: 'user' },
     }), { surfaceOp: 'append' })
     const logs = new Map<string, readonly SessionEvent[]>([['ended', ended.snapshotEvents()]])
-    const ctx = new Context()
-    await ctx.plugin(SessionStore)
-    await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(EndedLogs, logs)
     const remote = apply(ctx)
     await Promise.resolve()
@@ -48,7 +53,7 @@ describe('getNode', () => {
     const loaded = await remote.getNode('ended', 'turn:1')
     expect(loaded).toMatchObject({ kind: 'turn', turn: 1, status: 'running' })
 
-    const session = ctx.sessions.prepare(SessionId('live'))
+    const session = ctx.sessions.prepare(liveData(data, 'live'), { mode: 'create' })
     const detach = ctx.sessions.enter(session)
     ctx.sessions.announce(session)
     session.append('turn/start', { turn: 1 })
@@ -69,10 +74,9 @@ describe('getNode', () => {
 
   it('shows the finished output after the panel already read the running call', async () => {
     const ctx = new Context()
-    await ctx.plugin(SessionStore)
-    await ctx.plugin(SessionProjectionRegistry)
+    const data = await mountSessionStack(ctx)
     const remote = apply(ctx)
-    const session = ctx.sessions.prepare(SessionId('live'))
+    const session = ctx.sessions.prepare(liveData(data, 'live'), { mode: 'create' })
     const detach = ctx.sessions.enter(session)
     ctx.sessions.announce(session)
     session.append('turn/start', { turn: 1 })
@@ -110,10 +114,9 @@ describe('getNode', () => {
 
   it('shows the second round’s first step after that call was watched while running', async () => {
     const ctx = new Context()
-    await ctx.plugin(SessionStore)
-    await ctx.plugin(SessionProjectionRegistry)
+    const data = await mountSessionStack(ctx)
     const remote = apply(ctx)
-    const session = ctx.sessions.prepare(SessionId('live'))
+    const session = ctx.sessions.prepare(liveData(data, 'live'), { mode: 'create' })
     const detach = ctx.sessions.enter(session)
     ctx.sessions.announce(session)
     session.append('turn/start', { turn: 0 })
@@ -166,10 +169,9 @@ describe('getNode', () => {
 
   it('marks the first message each call added over the previous call’s window', async () => {
     const ctx = new Context()
-    await ctx.plugin(SessionStore)
-    await ctx.plugin(SessionProjectionRegistry)
+    const data = await mountSessionStack(ctx)
     const remote = apply(ctx)
-    const session = ctx.sessions.prepare(SessionId('live'))
+    const session = ctx.sessions.prepare(liveData(data, 'live'), { mode: 'create' })
     const detach = ctx.sessions.enter(session)
     ctx.sessions.announce(session)
     session.append('turn/start', { turn: 1 })
@@ -221,10 +223,9 @@ describe('getNode', () => {
 
   it('marks this round’s user message on a turn’s first step', async () => {
     const ctx = new Context()
-    await ctx.plugin(SessionStore)
-    await ctx.plugin(SessionProjectionRegistry)
+    const data = await mountSessionStack(ctx)
     const remote = apply(ctx)
-    const session = ctx.sessions.prepare(SessionId('live'))
+    const session = ctx.sessions.prepare(liveData(data, 'live'), { mode: 'create' })
     const detach = ctx.sessions.enter(session)
     ctx.sessions.announce(session)
     session.append('turn/start', { turn: 1 })
@@ -261,10 +262,9 @@ describe('getNode', () => {
   })
 
   it('shows a tool result after the panel already read the running call', async () => {    const ctx = new Context()
-    await ctx.plugin(SessionStore)
-    await ctx.plugin(SessionProjectionRegistry)
+    const data = await mountSessionStack(ctx)
     const remote = apply(ctx)
-    const session = ctx.sessions.prepare(SessionId('live'))
+    const session = ctx.sessions.prepare(liveData(data, 'live'), { mode: 'create' })
     const detach = ctx.sessions.enter(session)
     ctx.sessions.announce(session)
     session.append('turn/start', { turn: 1 })
@@ -292,10 +292,9 @@ describe('getNode', () => {
 
   it('shows a session title after the panel already read the running request', async () => {
     const ctx = new Context()
-    await ctx.plugin(SessionStore)
-    await ctx.plugin(SessionProjectionRegistry)
+    const data = await mountSessionStack(ctx)
     const remote = apply(ctx)
-    const session = ctx.sessions.prepare(SessionId('live'))
+    const session = ctx.sessions.prepare(liveData(data, 'live'), { mode: 'create' })
     const detach = ctx.sessions.enter(session)
     ctx.sessions.announce(session)
     session.append('session/title-llm-request', {

@@ -24,7 +24,12 @@ function isTrackState(value: unknown): value is TrackState {
 
 const trackStateSchema: z.ZodType<TrackState> = z.custom<TrackState>(isTrackState)
 
-export const trackProjection = {
+/** One client-visible projection with a required wire view, as registration expects. */
+type TrackProjection = Omit<ProjectionDefinition<'track', TrackState>, 'wire'> & {
+  wire: NonNullable<ProjectionDefinition<'track', TrackState>['wire']>
+}
+
+const trackProjection: TrackProjection = {
   key: 'track' as const,
   stateSchema: trackStateSchema,
   init() {
@@ -40,7 +45,7 @@ export const trackProjection = {
     },
   },
   stateVersion: TRACK_STATE_VERSION,
-} satisfies ProjectionDefinition<'track'>
+}
 
 /**
  * Mount the projection, the sidecar listener, and the remote.
@@ -49,8 +54,8 @@ export const trackProjection = {
  * @param config - ignored. The service key is fixed.
  */
 export function apply(ctx: Context, config?: unknown): TrackRemote {
-  ctx.sessionProjections.register(trackProjection)
-  const remote = new TrackRemote(ctx, config)
+  const projection = ctx.sessionProjections.register(trackProjection)
+  const remote = new TrackRemote(ctx, config, projection)
   ctx.on('llm/stream', (options, next) => listenLlmStream(options, next, remote.supplement))
   return remote
 }

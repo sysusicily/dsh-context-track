@@ -28,14 +28,14 @@ session
 
 Loop 在发出请求之前，先把这次请求依赖的表面变更和 `request/header` 写进日志，然后再流式调用。因此某次调用的输入，等于这条助手事件之前的日志前缀，而不是会话结束时的当前表面。压缩和 system 节点替换会改写更早的表面，所以必须截到该次调用自己的前缀，不能调用 `Session.deriveMessages()` 去看历史步骤。
 
-宿主已经导出这条重放路径，插件直接用，不自己复刻规则：
+宿主已经导出这条重放路径，插件直接用，不自己复刻折叠规则：
 
 | 导出 | 作用 |
 |---|---|
-| `foldSurface(events, projections)` | 把一段日志前缀折成模型可见的表面，包含替换和消息投影 |
-| `deriveEventMessage(event, projectedMessages)` | 把表面上的一条事件变成一条消息 |
-| `foldRequestHeader(events)` | 取这段前缀里最后一张规范 `request/header` |
-| `ToolHistoryProjection` | 沿同一前缀收出 `toolHistory` |
+| `foldSurface(events, projections)`（`@deepseek-ai/dsh-session-store`） | 把一段日志前缀折成模型可见的表面，包含替换和消息投影 |
+| `deriveEventMessage(event, projectedMessages)`（`@deepseek-ai/dsh-session`） | 把表面上的一条事件变成一条消息 |
+| `canonicalHeader(header)`（`@deepseek-ai/dsh-session-store`） | 规范化一张 `request/header`；插件沿前缀取最后一张即得到当时的 header |
+| `ToolHistoryProjection`（插件内） | 沿同一前缀收出 `toolHistory`；宿主只把这份折叠内部留给整个 Session，插件按公开的 `ToolHistory` 值自行折叠前缀 |
 | `sessions.messageProjections` | 当前组合里已注册的消息投影，重放时必须带上 |
 | `assistantStreamFirstTokenTime` | 从压缩流上取首 token 时间 |
 
@@ -184,7 +184,7 @@ surface = foldSurface(prefix, projections)
 messages = surface.nodes
   .map(seq => deriveEventMessage(prefix[seq], surface.projectedMessages))
   .filter(存在)
-header = foldRequestHeader(prefix)          // config + tools
+header = 沿 prefix 取最后一张 request/header 再 canonicalHeader()
 context = prefix 中最后一条 request/context
 history = 对 prefix 跑 ToolHistoryProjection.snapshot()
 ```
@@ -211,7 +211,7 @@ history = 对 prefix 跑 ToolHistoryProjection.snapshot()
 | 调用 | 树上的位置 | 输入 | 输出 |
 |---|---|---|---|
 | 标题生成 | `session/title-llm-request` 的 seq | 该事件里的 `system`、`messages`、`route`、`maxTokens`、`reasoningEffort` | 这条请求之后、下一条标题请求之前，来源为已注册 provider 的 `session/title`。没有则输出为空 |
-| 压缩摘要 | `compaction/start` 到 `compaction/end` | `shadowedSeqs` 在摘要事件之前的表面上重放出来的消息，加上该前缀的 `foldRequestHeader` 与 `ToolHistoryProjection` | `compaction/summary` 的 `summary`、`rawOutput`、`usage`、provider、model、`maxTokens`。`compaction/end` 带 `error` 时节点为 error |
+| 压缩摘要 | `compaction/start` 到 `compaction/end` | `shadowedSeqs` 在摘要事件之前的表面上重放出来的消息，加上该前缀最后一张 `request/header`（经 `canonicalHeader` 规范化）与 `ToolHistoryProjection` | `compaction/summary` 的 `summary`、`rawOutput`、`usage`、provider、model、`maxTokens`。`compaction/end` 带 `error` 时节点为 error |
 | 检索 | `web/deepseek-search-llm-request` 的 seq | 该事件里去掉密钥的请求体 | 事件没有单独的模型输出字段时，详情只展示这份请求 |
 
 压缩请求在被压缩的消息后面还会加一条指令，再连同当时的 tools 发给模型。被压缩的消息和当时的 header、toolHistory 都能从摘要事件之前的日志重放出来。多出来的那条指令不在会话日志里，由下一节的增量文件补上。tools 与该前缀最后一张 `request/header` 相同，不再记一份 schema。

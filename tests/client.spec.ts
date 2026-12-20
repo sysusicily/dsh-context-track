@@ -54,7 +54,12 @@ describe('client', () => {
     const materialize = readFileSync(join(process.cwd(), 'src/host/materialize.ts'), 'utf8')
     const toolHistory = readFileSync(join(process.cwd(), 'src/host/tool-history.ts'), 'utf8')
     expect(materialize).not.toContain('deepseek-harness')
-    expect(toolHistory).toContain("require.resolve('@deepseek-ai/dsh-session/package.json')")
+    // Offline replay folds the surface and the header through public exports, never a build-layout deep import.
+    expect(materialize).toContain("from '@deepseek-ai/dsh-session-store'")
+    expect(materialize).not.toContain('foldRequestHeader')
+    expect(readFileSync(join(process.cwd(), 'lib/host/materialize.js'), 'utf8')).not.toContain('foldRequestHeader')
+    expect(toolHistory).not.toContain('/lib/')
+    expect(toolHistory).not.toMatch(/require\.resolve\(['"]@deepseek-ai/)
     const entry = readFileSync(join(process.cwd(), 'src/client/index.ts'), 'utf8')
     expect(entry).toContain("export const inject = ['slots', 'locale', 'remote']")
     expect(entry).toContain("name: 'conversation.view'")

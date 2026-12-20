@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { Context, Service } from '@deepseek-ai/cordis'
-import SessionStore, { Session, SessionId, SessionSeq, type SessionEvent } from '@deepseek-ai/dsh-session'
-import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
+import { SessionSeq, type SessionEvent } from '@deepseek-ai/dsh-session'
 import { foldAll } from '../src/host/fold.ts'
 import { apply } from '../src/host/index.ts'
 import { buildTurnReport } from '../src/host/turn.ts'
 import type { TurnNode } from '../src/shared/model.ts'
+import { liveData, mountSessionStack } from './memory-session-data.ts'
 
 function ev(seq: number, type: string, data: unknown, time = seq * 1000): SessionEvent {
   return { type, seq: SessionSeq(seq), time, data } as SessionEvent
@@ -175,12 +175,11 @@ describe('getTurn', () => {
       }
     }
     const ctx = new Context()
-    await ctx.plugin(SessionStore)
-    await ctx.plugin(SessionProjectionRegistry)
+    const data = await mountSessionStack(ctx)
     await ctx.plugin(EndedLogs)
     const remote = apply(ctx)
     expect(await remote.getTurn('missing', 'turn:1', '')).toEqual({ missing: true, target: 'session' })
-    const session = ctx.sessions.prepare(SessionId('live'))
+    const session = ctx.sessions.prepare(liveData(data, 'live'), { mode: 'create' })
     const detach = ctx.sessions.enter(session)
     ctx.sessions.announce(session)
     session.append('turn/start', { turn: 1 })

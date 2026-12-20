@@ -1,8 +1,10 @@
 import type { Context } from '@deepseek-ai/cordis';
 import { type SessionEvent } from '@deepseek-ai/dsh-session';
+import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection';
 import { TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol';
 import type { MissingDetail, NodeDetail } from '../shared/detail.js';
 import type { TurnReport } from '../shared/report.js';
+import { type TrackState } from '../shared/model.js';
 import { Supplement } from './supplement.js';
 interface SessionPage {
     read(offset?: number): Promise<{
@@ -25,10 +27,11 @@ export declare class ObservationCache {
 /** Host remote. Requires `sessionProjections` and `sessions`; persistence is optional. */
 export declare class TrackRemote extends TypertRemoteService {
     static inject: string[];
+    private readonly projection;
     private reader;
     readonly cache: ObservationCache;
     readonly supplement: Supplement;
-    constructor(ctx: Context, config?: unknown);
+    constructor(ctx: Context, config?: unknown, projection?: Promise<ProjectionHandle<TrackState>>);
     /**
      * Bill, window, clocks, and event list for one turn.
      * An empty `attemptId` uses the last successful attempt, or the last attempt.

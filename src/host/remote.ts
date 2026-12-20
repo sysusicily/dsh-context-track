@@ -5,6 +5,7 @@
 import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { SessionId, type Session, type SessionEvent, type SessionMessageProjection } from '@deepseek-ai/dsh-session'
+import type { ProjectionHandle } from '@deepseek-ai/dsh-session-projection'
 import type {} from '@deepseek-ai/dsh-session-projection'
 import { Remote, TypertRemoteService } from '@deepseek-ai/dsh-typert-protocol'
 import type { InstructionRecord, MissingDetail, NodeDetail, StepRunningDetail, ToolDetail, TurnDetail, UnlinkedDetail } from '../shared/detail.js'
@@ -67,12 +68,14 @@ export class ObservationCache {
 /** Host remote. Requires `sessionProjections` and `sessions`; persistence is optional. */
 export class TrackRemote extends TypertRemoteService {
   static inject = ['sessionProjections', 'sessions']
+  private readonly projection: Promise<ProjectionHandle<TrackState>> | undefined
   private reader: SessionLogReader | undefined
   readonly cache = new ObservationCache()
   readonly supplement: Supplement
 
-  constructor(ctx: Context, config?: unknown) {
+  constructor(ctx: Context, config?: unknown, projection?: Promise<ProjectionHandle<TrackState>>) {
     super(ctx, 'track')
+    this.projection = projection
     this.supplement = new Supplement(isSupplementOptions(config) ? config : { directory: () => directoryOf(ctx) })
     ctx.inject(['sessionPersistence'], (child) => {
       const service = (child as Context & { sessionPersistence?: SessionLogReader }).sessionPersistence
@@ -236,7 +239,8 @@ export class TrackRemote extends TypertRemoteService {
     if (live !== undefined) {
       // The detail path has to replay a prefix. The index itself keeps no message bodies.
       const events = live.snapshotEvents()
-      const state = this.ctx.sessionProjections.stateOf(live, 'track') ?? foldAll(events)
+      const handle = this.projection === undefined ? undefined : await this.projection
+      const state = handle?.stateOf(live) ?? foldAll(events)
       return { events, state }
     }
     const reader = this.reader

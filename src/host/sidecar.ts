@@ -3,7 +3,8 @@
  * The compaction instruction is the only field that does not come from the log.
  */
 import type { SessionEvent, SessionMessageProjection } from '@deepseek-ai/dsh-session'
-import { deriveEventMessage, foldSurface } from '@deepseek-ai/dsh-session'
+import { deriveEventMessage } from '@deepseek-ai/dsh-session'
+import { foldSurface } from '@deepseek-ai/dsh-session-store'
 import type { CompactionDetail, InstructionRecord, SearchDetail, SearchSource, TitleDetail } from '../shared/detail.js'
 import type { SidecarNode } from '../shared/model.js'
 import { materializePrefix } from './materialize.js'

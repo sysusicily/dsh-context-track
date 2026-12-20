@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
+import { Session, foldSurface } from '@deepseek-ai/dsh-session-store'
 import {
-  Session,
+  buildSessionHeader,
   SessionId,
+  SessionLogOffset,
   SessionSeq,
-  foldSurface,
   type SessionEvent,
 } from '@deepseek-ai/dsh-session'
+import { ArraySessionData } from '@deepseek-ai/dsh-session-data'
 import { assistantStreamFirstTokenTime, createMessage, createUserMessage } from '@deepseek-ai/dsh-llm'
 import { materializeAttempt, materializePrefix } from '../src/host/materialize.ts'
 import { adoptedTitle, compactionDetail, searchDetail, titleDetail } from '../src/host/sidecar.ts'
@@ -13,13 +15,22 @@ import { foldAll } from '../src/host/fold.ts'
 import { ObservationCache } from '../src/host/remote.ts'
 import type { AttemptRef, SidecarNode } from '../src/shared/model.ts'
 
+/** Empty detached Session over writable array data. */
+function newSession(id: string): Session {
+  return Session.fromData(new ArraySessionData({
+    header: buildSessionHeader(SessionId(id)),
+    inheritedEventCount: SessionLogOffset(0),
+    events: [],
+  }), { mode: 'create' })
+}
+
 function text(value: unknown): string {
   return JSON.stringify(value)
 }
 
 describe('materialize', () => {
   it('replays the prefix the call saw, not the surface after a later replacement', () => {
-    const session = Session.create(SessionId('history'))
+    const session = newSession('history')
     session.append('request/header', {
       reason: 'initial',
       header: {
@@ -139,7 +150,7 @@ describe('materialize', () => {
   })
 
   it('replays shadowed messages for a compaction and surfaces an end error', () => {
-    const session = Session.create(SessionId('compact'))
+    const session = newSession('compact')
     session.append('user/message', createUserMessage({
       content: [{ type: 'text', text: 'shadowed-line' }],
       source: { kind: 'user' },
