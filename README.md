@@ -16,7 +16,7 @@
 | --- | --- |
 | Node.js | `^22.19.0 \|\| >=24.0.0` |
 | pnpm | `>=11`（本仓库钉在 `pnpm@11.28.5`） |
-| 宿主 dsh | `>=0.3.0-0 <0.4.0` |
+| 宿主 dsh | `>=0.3.0-0` |
 
 运行时依赖：`zod`、`markdown-to-jsx`、`react`，以及宿主的 cordis 与 `@deepseek-ai/dsh-*` 系列包（会话、会话投影、模型、Remote 协议、Web Client 各包），见 `package.json` 的 `dependencies` 与 `peerDependencies`。这些宿主包由宿主提供，插件不重复打包。
 

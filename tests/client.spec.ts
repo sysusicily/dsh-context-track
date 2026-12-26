@@ -1,6 +1,8 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
+import { Context } from '@deepseek-ai/cordis'
 import { describe, expect, it } from 'vitest'
+import { apply as applyClient } from '../src/client/index.ts'
 import { childExpandable, defaultExpanded, emptyTrack, toggleExpanded } from '../src/shared/model.ts'
 import { traceCss } from '../src/client/styles.ts'
 
@@ -68,11 +70,67 @@ describe('client', () => {
     expect(entry).toContain("name: 'sidebar.panellist'")
     expect(entry).toContain("name: 'main'")
     expect(entry).toContain('PANEL_ID')
-    expect(entry).toContain("inject(['remote.track']")
+    expect(entry).toContain("ctx.get('remote:track', false)")
+    expect(entry).toContain("ctx.inject([remoteTrackKey]")
     expect(entry).not.toMatch(/[^k]ctx\.remote\.track/)
     expect(pkg.dsh.client.platform).toBe('web')
     const patch = readFileSync(join(process.cwd(), 'cordis.patch.yml'), 'utf8')
     expect(patch).toContain('id: dsh-context-track')
     expect(patch).not.toContain('client')
+  })
+
+  it('injects remote:track on dsh >=0.4 hosts and falls back to remote.track on 0.3.x hosts', async () => {
+    for (const key of ['remote:track', 'remote.track'] as const) {
+      const ctx = new Context()
+      const injectedKeys: unknown[] = []
+      const registeredSlots: string[] = []
+      const origInject = ctx.inject.bind(ctx)
+      ctx.inject = ((deps: unknown, cb: unknown) => {
+        injectedKeys.push(deps)
+        return origInject(deps as never, cb as never)
+      }) as typeof ctx.inject
+      ctx.provide('remote' as never, {
+        async $mount() {
+          ctx.provide(key as never, {
+            getNode: async () => ({ ok: true }),
+            getTurn: async () => ({ ok: true }),
+          })
+        },
+      })
+      ctx.provide('locale' as never, {
+        register: () => () => {},
+        bind: () => (k: string) => k,
+      })
+      ctx.provide('slots' as never, {
+        inject(_name: string, cb: () => void) {
+          cb()
+          return () => {}
+        },
+        register(def: { name: string }) {
+          registeredSlots.push(def.name)
+          return () => {}
+        },
+      })
+      await applyClient(ctx)
+      expect(injectedKeys[0]).toEqual([key])
+      expect(registeredSlots).toContain('conversation.view')
+      expect(registeredSlots).toContain('sidebar.panellist')
+      expect(registeredSlots).toContain('main')
+    }
+  })
+
+  it('keeps engines.dsh and peerDependencies open for future host releases', () => {
+    const pkg = JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8')) as {
+      engines: { dsh: string }
+      peerDependencies: Record<string, string>
+    }
+    expect(pkg.engines.dsh).toBe('>=0.3.0-0')
+    expect(pkg.peerDependencies['@deepseek-ai/cordis']).toBe('>=4.2.0-0')
+    expect(pkg.peerDependencies.react).toBe('>=18.2.0')
+    for (const [name, range] of Object.entries(pkg.peerDependencies)) {
+      if (name.startsWith('@deepseek-ai/dsh-')) {
+        expect(range).toBe('>=0.3.0-0')
+      }
+    }
   })
 })

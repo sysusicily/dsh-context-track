@@ -23,9 +23,10 @@ export declare const TAB_ID = "dsh-context-track";
 export declare const PANEL_ID = "dsh-context-track";
 /**
  * Cordis services this plugin waits for before `apply`.
- * `remote.track` is not in this list: nothing else mounts it, so waiting here
- * would leave the plugin pending. `apply` mounts it, then a child context
- * injects it. Cordis only allows reading a service from a context that injects it.
+ * `remote:track` (or `remote.track` on dsh 0.3.x) is not in this list: nothing
+ * else mounts it, so waiting here would leave the plugin pending. `apply`
+ * mounts it, then a child context injects whichever key the host registered.
+ * Cordis only allows reading a service from a context that injects it.
  * `sidebarRightTabs` is also deferred: the conversation tab still registers
  * when a host has no right sidebar.
  */

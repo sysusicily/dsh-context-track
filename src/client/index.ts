@@ -35,9 +35,10 @@ export const PANEL_ID = 'dsh-context-track'
 
 /**
  * Cordis services this plugin waits for before `apply`.
- * `remote.track` is not in this list: nothing else mounts it, so waiting here
- * would leave the plugin pending. `apply` mounts it, then a child context
- * injects it. Cordis only allows reading a service from a context that injects it.
+ * `remote:track` (or `remote.track` on dsh 0.3.x) is not in this list: nothing
+ * else mounts it, so waiting here would leave the plugin pending. `apply`
+ * mounts it, then a child context injects whichever key the host registered.
+ * Cordis only allows reading a service from a context that injects it.
  * `sidebarRightTabs` is also deferred: the conversation tab still registers
  * when a host has no right sidebar.
  */
@@ -51,7 +52,11 @@ export async function apply(ctx: Context): Promise<void> {
   await ctx.remote.$mount(trackRemote)
   ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'dsh-context-track: dictionaries')
   const t = ctx.locale.bind(NS)
-  ctx.inject(['remote.track'], (trackCtx) => {
+  // dsh >=0.4 uses `remote:track`; dsh 0.3.x registers `remote.track`.
+  const remoteTrackKey = ctx.get('remote:track', false) === undefined && ctx.get('remote.track', false) !== undefined
+    ? 'remote.track'
+    : 'remote:track'
+  ctx.inject([remoteTrackKey], (trackCtx) => {
     const getNode = (sessionId: string, nodeId: string) => trackCtx.remote.track.getNode(sessionId, nodeId)
     const getTurn = (sessionId: string, turnId: string, attemptId: string) => (
       trackCtx.remote.track.getTurn(sessionId, turnId, attemptId)

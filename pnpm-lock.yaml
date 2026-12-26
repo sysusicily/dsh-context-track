@@ -9,10 +9,10 @@ importers:
   .:
     dependencies:
       markdown-to-jsx:
-        specifier: 9.10.4
+        specifier: ^9.10.4
         version: 9.10.4(react@18.3.1)
       zod:
-        specifier: 4.6.6
+        specifier: ^4.0.0
         version: 4.6.6
     devDependencies:
       '@deepseek-ai/cordis':

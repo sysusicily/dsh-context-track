@@ -364,9 +364,9 @@ host/fold     host/materialize     host/sidecar
 
 Host 的必需依赖是 `sessionProjections` 和 `sessions`。缺一则插件不激活。再次打开已经结束的会话时，通过宿主的会话读取载入事件；这项能力不在时，只有仍然活着的会话能看树和详情。`subagents` 不是必需依赖：目录事件写在父日志里，没有 subagent 包时，工具节点就是普通工具。
 
-Client 的依赖是 `slots`、`locale`、`layout`、`remote`，以及生成出来的 `remote.track`。
+Client 的依赖是 `slots`、`locale`、`layout`、`remote`，以及生成出来的 `remote:track`（在 dsh 0.3.x 宿主上回退为 `remote.track`）。
 
-与正在运行的宿主共用同一份依赖：cordis、会话、会话投影、模型、远程协议。`engines.dsh` 钉住开发时所用的 0.2 系列。
+与正在运行的宿主共用同一份依赖：cordis、会话、会话投影、模型、远程协议。`engines.dsh` 与 `peerDependencies` 仅约束最低版本（`>=0.3.0-0` / `>=4.2.0-0`），不锁死上限，以兼容后续版本升级。
 
 ### 模块职责
 
